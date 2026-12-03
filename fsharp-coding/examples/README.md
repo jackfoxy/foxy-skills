@@ -1,8 +1,9 @@
-# F# Examples
+# fsharp-coding examples
 
-Practical examples demonstrating expert-level F# patterns and techniques.
+Five runnable scripts demonstrating expert-level F# patterns. Each prints a labelled
+trace of its own output.
 
-## 01-domain-modeling.fs
+## 01-domain-modeling.fsx
 **Topic**: Discriminated unions, records, units of measure, and domain-driven design
 
 - Define a shopping cart system with type-safe domain models
@@ -17,7 +18,7 @@ Practical examples demonstrating expert-level F# patterns and techniques.
 - Non-destructive record updates with `with`
 - Domain-focused API design
 
-## 02-pattern-matching.fs
+## 02-pattern-matching.fsx
 **Topic**: Exhaustive pattern matching, active patterns, and sophisticated decomposition
 
 - Write single-case active patterns for parsing ([|ParseInt|_|])
@@ -33,7 +34,7 @@ Practical examples demonstrating expert-level F# patterns and techniques.
 - Exhaustiveness checking by compiler
 - JSON AST with recursive pattern matching
 
-## 03-computation-expressions.fs
+## 03-computation-expressions.fsx
 **Topic**: Async workflows, task expressions, sequences, and custom builders
 
 - Async workflows for concurrent and parallel operations
@@ -50,7 +51,7 @@ Practical examples demonstrating expert-level F# patterns and techniques.
 - Custom builders for domain-specific abstractions
 - Async-result composition
 
-## 04-type-inference-generics.fs
+## 04-type-inference-generics.fsx
 **Topic**: Hindley-Milner type inference, generics, constraints, and static typing
 
 - Understand type inference: when types are inferred vs. when annotations are needed
@@ -68,46 +69,60 @@ Practical examples demonstrating expert-level F# patterns and techniques.
 - Phantom types to encode invariants in the type system
 - Constrained generics for numeric and collection operations
 
-## 05-functional-patterns.fs
-**Topic**: Pipelines, composition, immutability, and pure functions
+## 05-functional-patterns.fsx
+**Topic**: Pipelines, composition, immutability, folds, validation, laziness
 
-- Build functional pipelines with `|>`
-- Function composition with custom operators
-- Partial application to create specialized functions
-- Immutability and non-destructive updates
-- Fold patterns for aggregation and transformation
-- Monadic composition with Result for validation
-- Lazy evaluation with `lazy` and infinite sequences
-- Railway-oriented programming (success/failure tracks)
-- Applicative and functor patterns
+- Build functional pipelines with `|>`, and compose with the prelude's `>>`/`<<`
+- Why `isOdd >> square` cannot type-check, and what to compose instead
+- Partial application with configuration-first/subject-last ordering
+- Immutability and non-destructive record update
+- The fold family: `fold`, `foldBack`, `scan`, `mapFold`, `unfold`, and `Map.change`
+- Validation two ways: `bind` short-circuiting vs an applicative that reports every error
+- `lazy` memoization, and an infinite Fibonacci `seq` using `ref` cells with `.Value`
+- Railway-oriented request processing on success/failure tracks
+- Continuation passing for early exit
+- Local mutation that cannot escape, frozen at the boundary
 
-**Key Patterns**:
+**Key patterns**:
 - Pipelines as readable data transformations
 - Composition for reusable, testable functions
-- Fold for functional accumulation
-- Validation chains with Result
+- `bind` for dependent steps, applicative for independent ones
 - Two-track (railway) model for error handling
-- Lazy sequences for memory efficiency
+- The escape test for when mutation is acceptable
 
-## Running the Examples
+## Running the examples
 
-Each file is a standalone F# module with a `demo ()` function. To run:
+Each file is a standalone script that runs its own demo. **All five were executed
+against .NET SDK 10.0.404 / FSharp.Core 10.1.0.0** and their output verified; all
+five compile with **zero** diagnostics.
 
 ```bash
-dotnet fsi 01-domain-modeling.fs
-# or
-dotnet fsi 02-pattern-matching.fs
-# etc.
+dotnet fsi 01-domain-modeling.fsx
+dotnet fsi 02-pattern-matching.fsx
+dotnet fsi 03-computation-expressions.fsx
+dotnet fsi 04-type-inference-generics.fsx
+dotnet fsi 05-functional-patterns.fsx
 ```
 
-Or incorporate into a project:
+### History worth knowing
 
-```fsharp
-#load "01-domain-modeling.fs"
-demo ()
-```
+These five were originally written as `.fs` files and **never executed** — every
+one of them failed to compile. They were converted to `.fsx` and fixed. The bugs
+are instructive, so the fixes are commented in place rather than silently applied:
 
-## Expert Takeaways
+| File | Was broken by |
+|:--|:--|
+| `01` | a `result { }` builder that was never defined; a `sprintf` whose arguments were mis-indented inside a lambda; a local named `result` shadowing the builder |
+| `02` | a return annotation of `(string * int list) list` on a function returning `(string * int) list`; a non-exhaustive tuple match (FS0025) that cannot be exhaustive because the method is a `string`; a record pattern with no type annotation; a JSON pretty-printer that indented continuation lines with the wrong padding |
+| `03` | a parameter **named `task`**, which shadows the `task` builder and produces the baffling "FS0708: … builder defines a 'Return' method"; `Option.ofResult`, which does not exist; an `option { }` builder that was never defined; a fake timeout that awaited the task and caught a cancellation nothing ever raised |
+| `04` | `minStr "zebra" "apple"` — applying a `string` as a function; a redefinition of the `(|>)` operator; helpers shadowing the prelude's `min`, `isNull` and `sizeof`; `let inline increment x = x + 1` presented as generic when the `1` literal pins it to `int` |
+| `05` | redefinitions of `(>>)` and `(<<)`; `isOdd >> square` (composing a `bool` into arithmetic); the removed `!x` / `x := v` ref-cell operators; `Char.IsUpper` with no `open System`; an undefined `result { }` |
+
+The lesson generalizes: **example code that has never been run is not an example,
+it is a guess.** Every other `examples/` directory in this skill set is verified
+the same way.
+
+## Expert takeaways
 
 1. **Domain-driven design**: Let types encode domain constraints; illegal states become unrepresentable.
 2. **Exhaustive patterns**: Trust the compiler; pattern matching catches missing cases.

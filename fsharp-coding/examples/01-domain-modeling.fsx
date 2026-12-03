@@ -1,5 +1,19 @@
-/// Domain modeling with algebraic data types: a shopping cart system
-/// Demonstrates: discriminated unions, records, units of measure, options, results
+/// Domain modeling with algebraic data types: a shopping cart system.
+/// Demonstrates: discriminated unions, single-case wrapper types, records,
+/// units of measure, Result-based error handling, and a result builder.
+///   dotnet fsi 01-domain-modeling.fsx
+
+/// FSharp.Core ships no `result { }` builder -- define the minimum we need.
+type ResultBuilder() =
+    member _.Return v = Ok v
+    member _.ReturnFrom (r: Result<_, _>) = r
+    member _.Bind (r, f) = Result.bind f r
+    member _.Zero () = Ok ()
+    member _.Delay f = f
+    member _.Run f = f ()
+
+let result = ResultBuilder()
+
 
 [<Measure>] type USD
 [<Measure>] type EUR
@@ -102,11 +116,13 @@ let formatOrder (order : Order) : string =
     let (CustomerId custId) = order.CustomerId
     let itemLines =
         order.Items
-        |> List.map (fun li -> sprintf "  %s x%d @ $%.2f = $%.2f"
-            li.Product.Name
-            li.Quantity
-            (li.Product.Price / 1.0<USD>)
-            (li.Product.Price * float li.Quantity / 1.0<USD>))
+        |> List.map (fun li ->
+            sprintf
+                "  %s x%d @ $%.2f = $%.2f"
+                li.Product.Name
+                li.Quantity
+                (li.Product.Price / 1.0<USD>)
+                (li.Product.Price * float li.Quantity / 1.0<USD>))
         |> String.concat "\n"
 
     sprintf "Order %s\nCustomer: %s\nItems:\n%s\n---\nSubtotal: $%.2f\nTax: $%.2f\nShipping: $%.2f\nTotal: $%.2f"
@@ -137,7 +153,7 @@ let demo () =
         Price = 79.99<USD>
     }
 
-    let result =
+    let outcome =
         result {
             let! cart1 = addToCart cart laptop 1
             let! cart2 = addToCart cart1 mouse 2
@@ -155,6 +171,19 @@ let demo () =
             return formatOrder order
         }
 
-    match result with
+    match outcome with
     | Ok summary -> printfn "%s" summary
     | Error err -> printfn "Error: %A" err
+
+    // The error path, shown deliberately: quantity 0 is rejected by addToCart
+    match addToCart cart laptop 0 with
+    | Ok _ -> printfn "unexpected success"
+    | Error err -> printfn "\nRejected as designed: %A" err
+
+    // And an empty cart cannot become an order
+    let emptyAddress = { Street = "x"; City = "y"; State = "z"; Zip = "0" }
+    match createOrder cart emptyAddress (Card ("Visa", "0000")) with
+    | Ok _ -> printfn "unexpected success"
+    | Error err -> printfn "Rejected as designed: %A" err
+
+demo ()

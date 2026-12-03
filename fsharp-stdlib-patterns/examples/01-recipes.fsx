@@ -233,7 +233,7 @@ let fib =
 printfn "fib 70 (memoized)   : %d" (fib 70)
 
 // Lazy for a single expensive value
-let expensiveConfig = lazy (printfn "  (loading config once)"; Map.ofList [ "k", "v" ])
+let expensiveConfig = lazy (printfn "  (loading config once)"; Map.ofList [ ("k", "v") ])
 expensiveConfig.Value |> ignore
 expensiveConfig.Value |> ignore
 printfn "lazy forced twice, computed once"

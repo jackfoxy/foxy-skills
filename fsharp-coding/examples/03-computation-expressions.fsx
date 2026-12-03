@@ -1,5 +1,7 @@
-/// Computation expressions: async, task, seq, result, and custom builders
-/// Demonstrates: async workflows, task expressions, lazy evaluation, monadic composition
+/// Computation expressions: async, task, seq, result, option, and custom builders.
+/// Demonstrates: async workflows, task expressions, lazy sequences, retry,
+/// bounded parallelism, and writing your own builders.
+///   dotnet fsi 03-computation-expressions.fsx
 
 open System
 open System.Threading.Tasks
@@ -13,14 +15,16 @@ let fetchUrl (url : string) : Async<string> =
         return sprintf "Content from %s" url
     }
 
+/// Sequential: each request waits for the previous one.
+/// A `for` loop in an async CE cannot rebind an immutable accumulator, so either
+/// recurse or use a ResizeArray -- shown here because it is the honest minimum.
 let fetchMultipleUrls (urls : string list) : Async<string list> =
     async {
-        // Sequential: wait for each request before starting the next
-        let results = []
+        let acc = ResizeArray()
         for url in urls do
             let! content = fetchUrl url
-            results |> ignore  // In real code, collect results
-        return []
+            acc.Add content
+        return List.ofSeq acc
     }
 
 let fetchMultipleUrlsParallel (urls : string list) : Async<string list> =
@@ -66,16 +70,21 @@ let processMultiple (urls : string list) : Task<string list> =
         return List.ofArray results
     }
 
-let withTimeout<'T> (timeoutMs : int) (task : Task<'T>) : Task<'T option> =
+/// GOTCHA: naming this parameter `task` shadows the `task` BUILDER, and the CE
+/// then fails with "FS0708: ... builder defines a 'Return' method" -- a confusing
+/// error whose real cause is the shadowing. Name it `work` instead.
+/// Also note a real timeout needs Task.WhenAny; awaiting the task and catching
+/// OperationCanceledException never fires, because nothing cancels it.
+let withTimeout<'T> (timeoutMs : int) (work : Task<'T>) : Task<'T option> =
     task {
-        try
-            use cts = new System.Threading.CancellationTokenSource(timeoutMs)
-            let! result = task
-            return Some result
-        with
-        | :? OperationCanceledException ->
-            printfn "Operation timed out after %dms" timeoutMs
+        let delay = Task.Delay timeoutMs
+        let! winner = Task.WhenAny(work :> Task, delay)
+        if System.Object.ReferenceEquals(winner, delay) then
+            printfn "  Operation timed out after %dms" timeoutMs
             return None
+        else
+            let! value = work
+            return Some value
     }
 
 // ===== SEQ EXPRESSIONS =====
@@ -150,13 +159,36 @@ let calculate (x : int) (y : int) : Result<float, string> =
 
 // ===== OPTION COMPOSITION =====
 
+/// There is no `Option.ofResult` in FSharp.Core, and TryParse returns a tuple
+/// rather than a Result -- use the tuple-return pattern.
 let tryParse (s : string) : Option<int> =
-    Option.ofResult (Int32.TryParse s)
+    match Int32.TryParse s with
+    | true, v -> Some v
+    | _ -> None
+
+/// FSharp.Core ships no `option { }` builder either -- here is the minimum.
+type OptionBuilder () =
+    member _.Return v = Some v
+    member _.ReturnFrom (o : _ option) = o
+    member _.Bind (o, f) = Option.bind f o
+    member _.Zero () = Some ()
+    member _.Delay f = f
+    member _.Run f = f ()
+
+let option = OptionBuilder()
 
 let optionChain : Option<int> =
     option {
         let! x = Some 10
         let! y = Some 20
+        let! z = tryParse "12"
+        return x + y + z
+    }
+
+let optionChainMissing : Option<int> =
+    option {
+        let! x = Some 10
+        let! y = tryParse "not a number"   // None -> whole chain is None
         return x + y
     }
 
@@ -236,30 +268,60 @@ let fetchMultipleAndAggregate (urls : string list) : Async<Result<int, string>> 
 // ===== DEMO =====
 
 let demo () =
-    // Async retry
-    printfn "=== Async Retry ==="
-    let asyncRetry = fetchWithRetry "http://example.com" 3
-    // Async.RunSynchronously asyncRetry |> ignore
+    printfn "=== async: sequential vs parallel ==="
+    let sw = System.Diagnostics.Stopwatch.StartNew()
+    let seqResults = fetchMultipleUrls [ "a"; "b"; "c" ] |> Async.RunSynchronously
+    printfn "  sequential took %dms -> %A" sw.ElapsedMilliseconds seqResults
+    sw.Restart()
+    let parResults = fetchMultipleUrlsParallel [ "a"; "b"; "c" ] |> Async.RunSynchronously
+    printfn "  parallel   took %dms -> %A" sw.ElapsedMilliseconds parResults
 
-    // Task
-    printfn "\n=== Task ==="
-    let taskDemo = downloadAsync "http://example.com"
-    // taskDemo.Wait()
+    printfn "\n=== async retry ==="
+    match fetchWithRetry "http://example.com" 3 |> Async.RunSynchronously with
+    | Some content -> printfn "  got: %s" content
+    | None -> printfn "  gave up"
 
-    // Seq
-    printfn "\n=== Seq (lazy) ==="
-    lazyNumbers
-    |> Seq.take 5
-    |> Seq.iter (printfn "Number: %d")
+    printfn "\n=== task ==="
+    printfn "  %s" (downloadAsync "http://example.com").Result
+    printfn "  WhenAll -> %A" (processMultiple [ "x"; "y" ]).Result
 
-    // Result
-    printfn "\n=== Result ==="
-    match calculate 10 5 with
-    | Ok value -> printfn "Result: %f" value
-    | Error err -> printfn "Error: %s" err
+    printfn "\n=== task timeout (Task.WhenAny) ==="
+    // NB: `task { do! x; return y }` on ONE line with `;` does not parse --
+    // the CE needs real line breaks (FS0748).
+    let slow =
+        task {
+            do! Task.Delay 300
+            return 42
+        }
+    printfn "  with 50ms budget  -> %A" (withTimeout 50 slow).Result
+    let quick =
+        task {
+            do! Task.Delay 10
+            return 42
+        }
+    printfn "  with 500ms budget -> %A" (withTimeout 500 quick).Result
 
-    // Custom builder
-    printfn "\n=== Custom Logging Builder ==="
-    match computeLogged with
-    | Some value -> printfn "Final: %d" value
-    | None -> printfn "Failed"
+    printfn "\n=== seq: lazy, nothing computed until taken ==="
+    printfn "  first 5 of 1..1000000 : %A" (lazyNumbers |> Seq.take 5 |> Seq.toList)
+    printfn "  first 5 evens         : %A" (lazyEvenNumbers |> Seq.take 5 |> Seq.toList)
+    printfn "  flatMap neighbours    : %A" (neighborPairs |> Seq.take 6 |> Seq.toList)
+    printfn "  range 3..6            : %A" (range 3 6 |> Seq.toList)
+
+    printfn "\n=== result builder ==="
+    printfn "  calculate 10 5 -> %A" (calculate 10 5)
+    printfn "  divide by zero -> %A" (divide 1 0)
+    printfn "  calculate 10 0 -> %A" (calculate 10 0)
+
+    printfn "\n=== option builder ==="
+    printfn "  all present -> %A" optionChain
+    printfn "  one missing -> %A" optionChainMissing
+
+    printfn "\n=== custom builder with logging (Delay/Run intercept the whole CE) ==="
+    printfn "  final -> %A" computeLogged
+
+    printfn "\n=== async + Result combined ==="
+    printfn "  fetchAndParse        -> %A" (fetchAndParse "http://example.com" |> Async.RunSynchronously)
+    printfn "  aggregate (2 urls)   -> %A"
+        (fetchMultipleAndAggregate [ "a"; "b" ] |> Async.RunSynchronously)
+
+demo ()

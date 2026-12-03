@@ -1,5 +1,7 @@
-/// Type inference, generics, and static constraints
-/// Demonstrates: Hindley-Milner inference, generic functions, constraints, overload resolution
+/// Type inference, generics, and static constraints.
+/// Demonstrates: Hindley-Milner inference, the value restriction, generic
+/// functions, SRTP/inline generic math, constraints, phantom types.
+///   dotnet fsi 04-type-inference-generics.fsx
 
 // ===== BASIC TYPE INFERENCE =====
 
@@ -77,19 +79,24 @@ let intSum = 1 + 2              // int
 let floatSum = 1.0 + 2.0        // float
 let stringConcat = "a" + "b"    // string (via op_Addition)
 
-// Generic comparison: works for any comparable type
-let min x y = if x < y then x else y
+// Generic comparison: works for any comparable type.
+// Named `smaller` rather than `min` so it does not shadow the prelude's `min`.
+let smaller x y = if x < y then x else y
 
-let minInt = min 5 10           // int
-let minStr = min "apple" "banana"  // string
-let minTuple = min (1, "a") (2, "z")  // tuple
+let minInt = smaller 5 10              // int
+let minStr = smaller "apple" "banana"  // string -- note this is a VALUE, not a function
+let minTuple = smaller (1, "a") (2, "z")  // tuple, compared lexicographically
 
 // ===== STATIC CONSTRAINTS: Inline Functions =====
 
 // Inline functions allow compile-time constraint checking
 let inline negate x = -x       // Works with any type supporting negation
 
-let inline increment x = x + 1  // Works with any numeric type
+// CAREFUL: the literal `1` is an int, so this is int -> int despite `inline`.
+let inline increment x = x + 1
+
+// Genuinely generic: GenericOne adapts to the operand type.
+let inline incrementAny x = x + LanguagePrimitives.GenericOne
 
 let inline zero () = LanguagePrimitives.GenericZero  // Generic zero
 
@@ -99,6 +106,11 @@ let inline one () = LanguagePrimitives.GenericOne    // Generic one
 let inline sum xs =
     xs
     |> Seq.fold (+) (zero ())
+
+// The same constraint written out explicitly. Usually you let inference infer
+// this, but spelling it out is how you read SRTP signatures in error messages.
+let inline addPair (a: ^T) (b: ^T) : ^T when ^T: (static member (+): ^T * ^T -> ^T) =
+    a + b
 
 // ===== CONSTRAINED GENERIC TYPES =====
 
@@ -111,11 +123,13 @@ let minBy<'T when 'T : comparison> (xs : 'T list) : 'T option =
     xs |> List.fold (fun acc x -> match acc with None -> Some x | Some m -> Some (min m x)) None
 
 // Not null constraint: for reference types
-let isNull<'T when 'T : not struct> (x : 'T) : bool =
+// Renamed from `isNull` to avoid shadowing the prelude function of that name.
+let isNullRef<'T when 'T : not struct> (x : 'T) : bool =
     obj.ReferenceEquals(x, null)
 
 // Struct constraint: stack-allocated only
-let sizeof<'T when 'T : struct> () : int =
+// Renamed from `sizeof` to avoid shadowing the prelude operator of that name.
+let marshalSize<'T when 'T : struct> () : int =
     System.Runtime.InteropServices.Marshal.SizeOf<'T>()
 
 // ===== PHANTOM TYPES: Compile-Time Safety =====
@@ -188,8 +202,10 @@ let head (xs : 'a list) : 'a option =
     | [] -> None
     | x :: _ -> Some x
 
-// Reverse-apply composition (useful for custom operators)
-let (|>) x f = f x  // This is the built-in pipe operator
+// NOTE: an earlier draft of this file redefined `let (|>) x f = f x` "to show
+// what the pipe does". Don't -- shadowing a prelude operator breaks every later
+// use in the file and the error lands far from the cause. It is already in
+// FSharp.Core; read it, don't redeclare it.
 
 // Map over nested optionals
 let optionMap f x =
@@ -201,8 +217,8 @@ let nestedResult = Some 5 |> optionMap (fun x -> x * 2)  // Some 10
 
 // ===== PARTIAL APPLICATION AND GENERALIZATION =====
 
-let add1 = add 1          // Inferred as: int -> int (partially applied)
-let addMany = List.fold add  // Inferred as: ('a list -> 'a -> 'a) -> ('a list -> 'a) with 'a : zero
+let add1 = add 1              // int -> int, partially applied
+let sumFrom = List.fold add    // int -> int list -> int (seed first, then the list)
 
 // Generic filter and reduce
 let filter predicate xs = List.filter predicate xs  // 'a fully inferred from usage
@@ -212,26 +228,61 @@ let count xs = List.length xs  // Always returns int, works with 'a list
 // ===== DEMO =====
 
 let demo () =
-    // Basic inference
-    printfn "add 2 3 = %d" (add 2 3)
-    printfn "identity 'hello' = %s" (identity "hello")
-    printfn "isEqual 5 5 = %b" (isEqual 5 5)
+    printfn "=== basic inference ==="
+    printfn "  add 2 3            = %d" (add 2 3)
+    printfn "  identity \"hello\"   = %s" (identity "hello")
+    printfn "  isEqual 5 5        = %b" (isEqual 5 5)
+    printfn "  compose            = %d" (compose ((+) 1) ((*) 2) 5)   // (5*2)+1
+    printfn "  apply              = %d" (apply ((+) 10) 5)
 
-    // Generic sum (inferred from list element type)
-    let intList = [1; 2; 3; 4; 5]
-    printfn "sum of %A = %d" intList (sum intList)
+    printfn "\n=== value restriction, solved four ways ==="
+    printfn "  annotated empty    = %A" (emptyListInt: int list)
+    printfn "  wrapped in a fn    = %A" (makeEmptyList (): int list)
+    printfn "  partially applied  = %A" (prependTo [2; 3] 1)
+    printfn "  annotated ref      = %A" mutableRef.Value
 
-    // Phantom types (compile-time safety)
+    printfn "\n=== generic containers ==="
+    printfn "  bag2               = %A" bag2
+    printfn "  addItem to ints    = %A" (addItem (emptyContainer: Container<int>) 7)
+
+    printfn "\n=== generic comparison (one function, many types) ==="
+    printfn "  smaller 5 10       = %d" minInt
+    printfn "  smaller strings    = %s" minStr
+    printfn "  smaller tuples     = %A" minTuple
+    printfn "  smaller \"zebra\" \"apple\" = %s" (smaller "zebra" "apple")
+
+    printfn "\n=== inline + LanguagePrimitives: ONE definition, many numeric types ==="
+    printfn "  sum ints           = %d" (sum [1; 2; 3; 4; 5])
+    printfn "  sum floats         = %g" (sum [1.5; 2.5])
+    printfn "  sum decimals       = %M" (sum [1.5m; 2.5m])
+    printfn "  negate             = %d / %g" (negate 5) (negate 1.5)
+    printfn "  increment (int-only)= %d" (increment 41)
+    printfn "  incrementAny        = %d / %g / %M"
+        (incrementAny 41) (incrementAny 1.5) (incrementAny 1.5m)
+    printfn "  addPair            = %d" (addPair 2 3)
+
+    printfn "\n=== constraints ==="
+    printfn "  canEqual 5 5       = %b" (canEqual 5 5)
+    printfn "  minBy over a list  = %A" (minBy [3; 1; 2])
+    printfn "  isNullRef on a str = %b" (isNullRef "x")
+    printfn "  marshalSize<int>   = %d bytes" (marshalSize<int> ())
+
+    printfn "\n=== phantom types: same runtime value, incompatible types ==="
     demo_phantom ()
 
-    // Trees
+    printfn "\n=== recursive generic types ==="
     let tree = Branch (Leaf 1, Branch (Leaf 2, Leaf 3))
-    printfn "Tree height: %d" (height tree)
+    printfn "  height             = %d" (height tree)
+    printfn "  map (*10)          = %A" (map ((*) 10) tree)
 
-    // Comparisons
-    printfn "min 10 5 = %d" (min 10 5)
-    printfn "min 'zebra' 'apple' = %s" (minStr "zebra" "apple")
+    printfn "\n=== pipelines and partial application ==="
+    printfn "  pipelineDemo       = %d" pipelineDemo
+    printfn "  add1 / sumFrom     = %d / %d" (add1 41) (sumFrom 0 [1; 2; 3])
+    printfn "  head / count       = %A / %d" (head [9; 8]) (count [9; 8])
+    printfn "  optionMap          = %A" nestedResult
 
-    // Active pattern narrowing
-    printfn "Process '42': %s" (processString "42")
-    printfn "Process 'hello': %s" (processString "hello")
+    printfn "\n=== active pattern narrowing ==="
+    printfn "  \"42\"               = %s" (processString "42")
+    printfn "  \"hello\"            = %s" (processString "hello")
+
+demo ()

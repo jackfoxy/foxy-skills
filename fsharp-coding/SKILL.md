@@ -9,6 +9,8 @@ disable-model-invocation: false
 
 Companion skills: [fsharp-stdlib](../fsharp-stdlib/SKILL.md) (FSharp.Core modules), [fsharp-collections](../fsharp-collections/SKILL.md) (List/Array/Seq/Map/Set), [fsharp-stdlib-patterns](../fsharp-stdlib-patterns/SKILL.md) (recipes, tricks, pitfalls).
 
+Targets .NET 10 / F# 10 (FSharp.Core 10.1.0.0), pinned by `global.json`. The five scripts in [examples/](examples/) are executed and verified against it — see [examples/README.md](examples/README.md) for what they cover and which bugs they used to contain.
+
 Summary
 Write expert-level, idiomatic F# code leveraging the Hindley-Milner type system, algebraic data types, and functional patterns. Deep knowledge of F# AST structure, type inference, and compilation model. Minimal, boundary-focused .NET interop (I/O, HTTP, JavaScript).
 

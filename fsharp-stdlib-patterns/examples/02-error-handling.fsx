@@ -244,7 +244,7 @@ printfn "  as Result      : %A"
 // ============ 8. anti-patterns, side by side ============
 
 printfn "\n--- anti-patterns vs fixes ---"
-let m = Map.ofList [ 1, "a" ]
+let m = Map.ofList [ (1, "a") ]
 
 // exceptions as control flow for an expected case
 let bad1 () = try Some (Map.find 2 m) with :? Collections.Generic.KeyNotFoundException -> None

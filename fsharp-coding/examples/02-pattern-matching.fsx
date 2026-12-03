@@ -1,5 +1,7 @@
-/// Pattern matching and active patterns: advanced decomposition
-/// Demonstrates: exhaustive matching, guards, active patterns, nested patterns
+/// Pattern matching and active patterns: advanced decomposition.
+/// Demonstrates: exhaustive matching, guards, single-case/multi-case/parameterized
+/// active patterns, nested patterns, record patterns, or-patterns.
+///   dotnet fsi 02-pattern-matching.fsx
 
 // Single-case active pattern: parser
 let (|ParseInt|_|) (s : string) : int option =
@@ -52,6 +54,11 @@ let handleResponse (request : Request) (response : Response) : string =
 
     | _, Other code -> sprintf "Unexpected status code: %d" code
 
+    // Required: `request.Method` is a string, so the tuple can never be proven
+    // exhaustive no matter how many status cases are covered. Without this the
+    // compiler emits FS0025. A DU for the method would remove the need.
+    | method_, code -> sprintf "Unhandled: %s with HTTP %d" method_ code
+
 // Nested pattern matching
 type JsonValue =
     | Null
@@ -71,30 +78,35 @@ let rec jsonToPrettyString indent (value : JsonValue) : string =
         match items with
         | [] -> "[]"
         | _ ->
+            let pad = String.replicate (indent + 2) " "
             let itemStrings = items |> List.map (jsonToPrettyString (indent + 2))
-            let content = String.concat (",\n" + String.replicate indent " ") itemStrings
-            sprintf "[\n%s%s\n%s]" (String.replicate (indent + 2) " ") content (String.replicate indent " ")
+            let content = String.concat (",\n" + pad) itemStrings
+            sprintf "[\n%s%s\n%s]" pad content (String.replicate indent " ")
     | Object pairs ->
         match pairs with
         | [] -> "{}"
         | _ ->
+            let pad = String.replicate (indent + 2) " "
             let pairStrings =
                 pairs
                 |> List.map (fun (k, v) -> sprintf "\"%s\": %s" k (jsonToPrettyString (indent + 2) v))
-            let content = String.concat (",\n" + String.replicate indent " ") pairStrings
-            sprintf "{\n%s%s\n%s}" (String.replicate (indent + 2) " ") content (String.replicate indent " ")
+            let content = String.concat (",\n" + pad) pairStrings
+            sprintf "{\n%s%s\n%s}" pad content (String.replicate indent " ")
 
-// Active patterns in list processing
-let classifyNumbers (numbers : int list) : (string * int list) list =
-    let classify = function
-        | DivisibleBy 15 (q) -> "FizzBuzz", q
-        | DivisibleBy 3 (q) -> "Fizz", q
-        | DivisibleBy 5 (q) -> "Buzz", q
+// Active patterns in list processing.
+// Note the ORDER: DivisibleBy 15 must precede 3 and 5, exactly as in FizzBuzz.
+// The second element is the quotient from the parameterized pattern, or 0 when
+// only the Even/Odd classification applied.
+let classifyNumbers (numbers : int list) : (string * int) list =
+    let classify n =
+        match n with
+        | DivisibleBy 15 q -> "FizzBuzz", q
+        | DivisibleBy 3 q -> "Fizz", q
+        | DivisibleBy 5 q -> "Buzz", q
         | Even -> "Even", 0
         | Odd -> "Odd", 0
 
-    numbers
-    |> List.map (fun n -> classify n)
+    numbers |> List.map classify
 
 // Pattern matching with guards and active patterns
 let parseAndClassify (inputs : string list) : (int * string) list =
@@ -107,8 +119,9 @@ let parseAndClassify (inputs : string list) : (int * string) list =
             | Odd -> Some (n, "odd")
         | _ -> None)
 
-// Record patterns with field extraction
-let extractUserData record =
+// Record patterns with field extraction. The annotation is required -- a record
+// pattern does not by itself tell inference which record type is meant.
+let extractUserData (record : Request) =
     match record with
     | { Method = "POST"; Path = path; Headers = headers } ->
         let contentType =
@@ -167,12 +180,38 @@ let demo () =
         ]
     printfn "JSON:\n%s" (jsonToPrettyString 0 json)
 
-    // Status code handling
-    let responses = [200; 404; 500; 503]
-    responses
+    // Status code handling via the multi-case active pattern
+    printfn "\nStatus classification:"
+    [200; 404; 500; 503; 302]
     |> List.iter (fun code ->
         match code with
-        | Success _ -> printfn "HTTP %d: Success" code
-        | ClientError _ -> printfn "HTTP %d: Client Error" code
-        | ServerError _ -> printfn "HTTP %d: Server Error" code
-        | Other _ -> printfn "HTTP %d: Other" code)
+        | Success _ -> printfn "  HTTP %d: Success" code
+        | ClientError _ -> printfn "  HTTP %d: Client Error" code
+        | ServerError _ -> printfn "  HTTP %d: Server Error" code
+        | Other _ -> printfn "  HTTP %d: Other" code)
+
+    // Tuple matching with guards and or-patterns
+    printfn "\nResponse handling:"
+    let mkReq m p = { Method = m; Path = p; Headers = [] }
+    let mkRes c = { StatusCode = c; Body = ""; Headers = [] }
+    for m, c in [ "GET", 200; "POST", 201; "DELETE", 204; "GET", 404
+                  "PUT", 403; "GET", 500; "GET", 503; "PATCH", 302 ] do
+        printfn "  %-6s %d -> %s" m c (handleResponse (mkReq m "/x") (mkRes c))
+
+    // Record patterns
+    printfn "\nRecord patterns:"
+    // The inner parens make the single-element list of tuples explicit (FS3886)
+    let posted =
+        { Method = "POST"; Path = "/api"; Headers = [ ("Content-Type", "application/json") ] }
+    printfn "  %s" (extractUserData posted)
+    printfn "  %s" (extractUserData (mkReq "GET" "/home"))
+    printfn "  processRequest (headers)   : %s" (processRequest posted)
+    printfn "  processRequest (homepage)  : %s" (processRequest (mkReq "GET" "/"))
+    printfn "  processRequest (plain)     : %s" (processRequest (mkReq "PATCH" "/thing"))
+
+    // Or-patterns
+    let idempotence =
+        [ "GET"; "POST"; "PUT"; "PATCH" ] |> List.map (fun m -> m, isIdempotentMethod m)
+    printfn "\nIdempotent methods: %A" idempotence
+
+demo ()

@@ -112,13 +112,13 @@ printfn "  Set.ofList          : %A  (sorted, deduped)" (raw |> Set.ofList |> Se
 printfn "  List.distinct       : %A  (first-seen order)" (raw |> List.distinct)
 
 printfn "\n--- structural equality: Map/Set have it, Dictionary does not ---"
-printfn "  Map = Map           : %b" (Map.ofList [ 1, "a" ] = Map.ofList [ 1, "a" ])
+printfn "  Map = Map           : %b" (Map.ofList [ (1, "a") ] = Map.ofList [ (1, "a") ])
 printfn "  Set = Set           : %b" (set [ 1; 2 ] = set [ 2; 1 ])
 let d1 = Dictionary<int, string>() in d1[1] <- "a"
 let d2 = Dictionary<int, string>() in d2[1] <- "a"
 printfn "  Dictionary = Dict   : %b  (reference equality)" (d1 = d2)
 // Maps nest and compare structurally, which makes them great test fixtures
-printfn "  nested maps equal   : %b" (Map.ofList [ "k", set [ 1 ] ] = Map.ofList [ "k", set [ 1 ] ])
+printfn "  nested maps equal   : %b" (Map.ofList [ ("k", set [ 1 ]) ] = Map.ofList [ ("k", set [ 1 ]) ])
 
 printfn "\n--- `dict` LOOKS mutable but throws ---"
 let fast = dict [ "a", 1; "b", 2 ]
@@ -126,7 +126,7 @@ printfn "  fast[\"a\"]           : %d" fast["a"]
 printfn "  TryGetValue 'c'     : %A" (match fast.TryGetValue "c" with true, v -> Some v | _ -> None)
 try fast.Add("c", 3)
 with :? NotSupportedException -> printfn "  fast.Add            -> NotSupportedException  <- it is a read-only view"
-let ro = readOnlyDict [ "a", 1 ]
+let ro = readOnlyDict [ ("a", 1) ]
 printfn "  readOnlyDict        : %d entry, no mutation API at all" ro.Count
 
 printfn "\n--- encapsulated Dictionary for throughput ---"
