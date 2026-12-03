@@ -1,7 +1,14 @@
-Expert F# development for type-safe, functional code across the full F# language. Covers pattern matching, discriminated unions, records, active patterns, computation expressions, async/task workflows, units of measure, file-order-aware modules, type inference, generics, AST analysis, and minimalist .NET interop (I/O, HTTP, Fable). Use when writing F#, debugging type/compiler errors, designing domain models, analyzing F# code structure, or building F# scripts and browser code.
+---
+name: fsharp-coding
+description: Expert F# development for type-safe, functional code across the full F# language. Covers pattern matching, discriminated unions, records, active patterns, computation expressions, async/task workflows, units of measure, file-order-aware modules, type inference, generics, AST analysis, and minimalist .NET interop (I/O, HTTP, Fable). Use when writing F#, debugging type/compiler errors, designing domain models, analyzing F# code structure, or building F# scripts and browser code.
+user-invocable: true
+disable-model-invocation: false
+---
 
-Instructions
-fsharp-coding
+# fsharp-coding
+
+Companion skills: [fsharp-stdlib](../fsharp-stdlib/SKILL.md) (FSharp.Core modules), [fsharp-collections](../fsharp-collections/SKILL.md) (List/Array/Seq/Map/Set), [fsharp-stdlib-patterns](../fsharp-stdlib-patterns/SKILL.md) (recipes, tricks, pitfalls).
+
 Summary
 Write expert-level, idiomatic F# code leveraging the Hindley-Milner type system, algebraic data types, and functional patterns. Deep knowledge of F# AST structure, type inference, and compilation model. Minimal, boundary-focused .NET interop (I/O, HTTP, JavaScript).
 
