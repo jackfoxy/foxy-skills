@@ -4,7 +4,7 @@
 type 'T list = [] | (::) of 'T * 'T list
 ```
 
-Persistent, structurally shared on the tail, structurally comparable, and the natural target of pattern matching. **121 public functions** on FSharp.Core 8 (verified by reflection).
+Persistent, structurally shared on the tail, structurally comparable, and the natural target of pattern matching. **122 public functions** on FSharp.Core 10.1 (verified by reflection; 121 on Core 8 — `partitionWith` was added).
 
 ## Full surface
 
@@ -15,7 +15,7 @@ Grouped by purpose; names are the F# (camelCase) spellings.
 **Transform** `map`, `mapi`, `map2`, `mapi2`, `map3`, `mapFold`, `mapFoldBack`, `collect`, `choose`, `filter`, `where`, `rev`, `permute`, `transpose`
 **Aggregate** `fold`, `fold2`, `foldBack`, `foldBack2`, `reduce`, `reduceBack`, `scan`, `scanBack`, `sum`, `sumBy`, `average`, `averageBy`, `max`, `maxBy`, `min`, `minBy`, `countBy`
 **Search** `exists`, `exists2`, `forall`, `forall2`, `contains`, `find`, `findBack`, `tryFind`, `tryFindBack`, `findIndex`, `findIndexBack`, `tryFindIndex`, `tryFindIndexBack`, `pick`, `tryPick`
-**Structure** `append`, `concat`, `partition`, `groupBy`, `splitAt`, `splitInto`, `chunkBySize`, `windowed`, `pairwise`, `insertAt`, `insertManyAt`, `removeAt`, `removeManyAt`, `updateAt`
+**Structure** `append`, `concat`, `partition`, `partitionWith` `[Core 10]`, `groupBy`, `splitAt`, `splitInto`, `chunkBySize`, `windowed`, `pairwise`, `insertAt`, `insertManyAt`, `removeAt`, `removeManyAt`, `updateAt`
 **Order** `sort`, `sortBy`, `sortWith`, `sortDescending`, `sortByDescending`, `compareWith`
 **Dedupe** `distinct`, `distinctBy`, `except`
 **Pair** `zip`, `zip3`, `unzip`, `unzip3`, `allPairs`
@@ -84,6 +84,10 @@ people |> List.sortBy (fun p -> p.LastName, p.FirstName)
 people |> List.sortWith (fun a b ->
     match compare b.Score a.Score with 0 -> compare a.Name b.Name | c -> c)
 
+// partitionWith [Core 10]: split AND transform, different type per side
+[1; 2; 3; 4] |> List.partitionWith (fun x -> if x % 2 = 0 then Choice1Of2 x else Choice2Of2 (string x))
+// ([2; 4], ["1"; "3"])   — partition cannot change the element type
+
 // Windowing and chunking
 [1..6] |> List.windowed 3        // [[1;2;3]; [2;3;4]; [3;4;5]; [4;5;6]]
 [1..6] |> List.chunkBySize 2     // [[1;2]; [3;4]; [5;6]]
@@ -95,9 +99,9 @@ people |> List.sortWith (fun a b ->
 
 | Written | Cost | Instead |
 |:--|:--|:--|
-| `xs |> List.item i` in a loop | O(n) each → O(n²) | convert to `array` once |
+| `xs |> List.item i` in a loop | O(n) each → O(n²) — measured 307 ms vs 0.0 ms for 20 000 | convert to `array` once |
 | `List.length xs` in a predicate/loop guard | O(n) each | hoist it, or use `isEmpty`/pattern match |
-| `xs @ [x]` to append | O(n) per element → O(n²) | prepend + `List.rev`, or `ResizeArray` |
+| `xs @ [x]` to append | O(n) per element → O(n²) — measured 3119 ms / 6.25 GB vs 3.4 ms / 1.2 MB | prepend + `List.rev`, or `ResizeArray` |
 | `xs |> List.rev |> List.head` | O(n) | `List.last` |
 | `List.length xs = 0` | O(n) | `List.isEmpty xs` |
 | `xs |> List.filter p |> List.length` | two passes | `xs |> List.filter p |> ...` once, or `List.sumBy (fun x -> if p x then 1 else 0)` |

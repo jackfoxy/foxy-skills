@@ -1,6 +1,6 @@
 # fsharp-stdlib-patterns examples
 
-Runnable `.fsx` scripts. **All three were executed against .NET SDK 8.0.428 / FSharp.Core 8.0.0.0** and their output verified.
+Runnable `.fsx` scripts. **All three were executed against .NET SDK 10.0.404 / FSharp.Core 10.1.0.0 (runtime .NET 10.0.15)** — this repo's `global.json` pin — and their output verified.
 
 ```bash
 dotnet fsi 01-recipes.fsx
@@ -16,7 +16,7 @@ dotnet fsi 03-idioms-and-pitfalls.fsx     # emits FS0026 on purpose — that war
 
 ## Findings these scripts established
 
-- **`%A` is ~560× slower than typed specifiers.** 20 000 calls: `sprintf "%A"` **3368 ms**, `sprintf "%d %s"` **6.0 ms**, interpolation **14.2 ms**. This is the cheapest large win available in most F# logging code.
+- **`%A` is ~220× slower than typed specifiers and ~450× slower than interpolation.** 20 000 calls on .NET 10: `sprintf "%A"` **2927 ms / 486 MB**, `sprintf "%d %s"` **13.4 ms / 4.5 MB**, interpolation **6.5 ms / 1.1 MB**. (On .NET 8: 3368 / 6.0 / 14.2 ms — interpolation got much faster and is now the cheapest.) This is the cheapest large win available in most F# logging code.
 - **Two records sharing a field name break inference**, and FS0001 blames the *collection*, not the lambda. Hit while writing `01-recipes.fsx`: `Order` and `Customer` both had `CustomerId`, so `fun o -> o.CustomerId` resolved to the last-declared type (`Customer`). Annotate the parameter.
 - **A lowercase name in a pattern binds rather than compares** — `| threshold ->` matched every input, and the next rule became unreachable (FS0026). `[<Literal>]` + a capitalized name fixes it.
 - **`Seq.sortBy` buffers the whole source**: taking one element from `Seq.sortBy id src` touched all five source elements.

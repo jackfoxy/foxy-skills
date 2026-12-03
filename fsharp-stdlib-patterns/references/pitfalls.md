@@ -1,6 +1,6 @@
 # Pitfalls catalogue
 
-Surprises that are *correct behaviour*, with the cause and the fix. Items marked **(verified)** were reproduced on .NET 8 / FSharp.Core 8.0.0.0 — see the `examples/` folders of the companion skills.
+Surprises that are *correct behaviour*, with the cause and the fix. Items marked **(verified)** were reproduced on **.NET 10.0.15 / FSharp.Core 10.1.0.0** (SDK 10.0.404) — see the `examples/` folders of the companion skills.
 
 ## Laziness
 
@@ -69,12 +69,12 @@ Int32.MaxValue + 1                      // -2147483648, silent wrap
 
 **`Set.ofList` sorts; `List.distinct` preserves first-seen order.** **(verified)** Using a `Set` to dedupe silently reorders.
 
-**`List.length` is O(n)** — catastrophic as a loop guard. **(verified: 20 000-element list, 100 calls = 250 ms vs 0.8 ms for an array.)**
+**`List.length` is O(n)** — catastrophic as a loop guard. **(verified: 200 000-element list, 100 calls = 187 ms vs 1.8 ms for an array.)**
 *Fix:* `isEmpty`, pattern matching, or an array.
 
-**`List.item` is O(n)** — indexing in a loop is O(n²). **(verified: 514 ms vs 0.8 ms.)**
+**`List.item` is O(n)** — indexing in a loop is O(n²). **(verified: 307 ms vs 0.0 ms over 20 000 elements.)**
 
-**`xs @ [x]` in a loop is O(n²).** **(verified: 4.8 s and 6.25 GB allocated for 20 000 appends, vs 2.4 ms / 1.2 MB for prepend-then-reverse.)**
+**`xs @ [x]` in a loop is O(n²).** **(verified: 3119 ms and 6.25 GB allocated for 20 000 appends, vs 3.4 ms / 1.2 MB for prepend-then-reverse.)**
 *Fix:* prepend and `List.rev`, or `ResizeArray`.
 
 **`take`/`skip` throw on short input; `truncate` does not.** **(verified)** There is no safe `skip`.
@@ -82,7 +82,7 @@ Int32.MaxValue + 1                      // -2147483648, silent wrap
 **`zip` throws on length mismatch.** **(verified)** `ArgumentException`.
 *Fix:* truncate to the shorter length first.
 
-**`Seq` has no `partition`, `unzip`, or `splitAt`.** **(verified)** They cannot be done lazily in one pass.
+**`Seq` has no `partition`, `partitionWith`, `unzip`, or `splitAt`.** **(verified)** They cannot be done lazily in one pass — note `List`/`Array`/`Set` *did* gain `partitionWith` in Core 10 while `Seq` did not.
 *Fix:* materialize, or `filter` twice.
 
 **`Map` has no `union`/`merge`/`choose`/`mapKeys`; `Set` has no `choose`/`tryFind`/`sum`.** **(verified)**
@@ -115,7 +115,7 @@ Int32.MaxValue + 1                      // -2147483648, silent wrap
 
 **`Result.defaultWith` takes `'Error -> 'T`; `Option.defaultWith` takes `unit -> 'T`.** Not interchangeable.
 
-**FSharp.Core 8 has no `ValueOption` module** and no `Option.ofValueOption`/`toValueOption`. **(verified by reflection)** The `voption` *type* exists; the combinators came later.
+**The four option↔voption conversions are `[Core 10]`.** **(verified on both SDKs)** `ValueOption.ofOption`, `ValueOption.toOption`, `Option.ofValueOption`, `Option.toValueOption` do not exist on FSharp.Core 8 — the rest of the `ValueOption` module does. (An earlier revision of these notes claimed the whole module was missing on 8; that was wrong, and came from probing for a type named `ValueOptionModule` when the module actually compiles to `Microsoft.FSharp.Core.ValueOption`. Probe availability by compiling, not by guessing type names.)
 
 **`Some (Some x)` usually means a `map` that should have been a `bind`.**
 
@@ -128,17 +128,17 @@ Int32.MaxValue + 1                      // -2147483648, silent wrap
 *Fix:* `Async.StartWithContinuations`, or `Async.StartAsTask` + `Async.Catch` and observe the task.
 
 **`Async.AwaitTask` wraps failures in `AggregateException`.** **(verified)** `with :? FileNotFoundException` will not fire.
-*Fix:* `[Core 11]` `Async.Await`, or match `.InnerException`.
+*Fix:* `[Core 10]` `Async.Await`, or match `.InnerException`.
 
 **A built `async` that is never started does nothing.** `let _ = async { ... }` is a silent no-op; the same code as `task { }` has already run.
 
-**`Async.Catch` returns `Choice`; `Async.catch` `[Core 11]` returns `Result`.** The capitalization is the only hint.
+**`Async.Catch` returns `Choice`; `Async.catch` `[Core 10]` returns `Result`.** The capitalization is the only hint.
 
 **`task { }` has no ambient cancellation token.** Only `async` does (`Async.CancellationToken`).
 *Fix:* accept a `CancellationToken` parameter and pass it to every call.
 
 **`Async.Parallel` over thousands of IO workflows exhausts connections.**
-*Fix:* `maxDegreeOfParallelism`, or `[Core 11]` `Async.parallelLimit`.
+*Fix:* `maxDegreeOfParallelism`, or `[Core 11]` `Async.parallelLimit` (absent on Core 10 — verified).
 
 **`Task.parallelLimit` needs factories, not started tasks.** `Seq.map fetch` has already started everything.
 
@@ -180,8 +180,8 @@ let failing = async { return failwith "boom" }    // FS0030
 
 **`!` and `:=` for ref cells are removed.** Use `.Value` and `.Value <-`.
 
-**`%A` is reflection-based and ~560× slower than typed specifiers.** **(verified)** Measured over 20 000 calls on .NET 8: `sprintf "%A" (1, "a", [1; 2])` took **3368 ms**, `sprintf "%d %s"` took **6.0 ms**, and interpolation took **14.2 ms**. This is the most common silent performance regression in F# logging.
-*Fix:* `%s`/`%d`, interpolation, or `[Core 11]` `print`/`printn`.
+**`%A` is reflection-based and hundreds of times slower than typed specifiers.** **(verified)** 20 000 calls on .NET 10: `sprintf "%A" (1, "a", [1; 2])` took **2927 ms / 486 MB allocated**, `sprintf "%d %s"` **13.4 ms / 4.5 MB**, interpolation **6.5 ms / 1.1 MB** — ~220× and ~450× respectively. (On .NET 8 the same test gave 3368 / 6.0 / 14.2 ms; interpolation got much faster and is now the cheapest option.) This is the most common silent performance regression in F# logging.
+*Fix:* `%s`/`%d`, interpolation (now the fastest), or `[Core 11]` `print`/`printn`.
 
 **A `string` variable cannot be a format string.** `printfn s` fails to compile.
 

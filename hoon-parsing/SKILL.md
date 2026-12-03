@@ -1,5 +1,5 @@
 ---
-name: parsing
+name: hoon-parsing
 description: Master parser combinators in Hoon including core parsers (ace, prn, dem, hex), combinators (star, plus, plug, pose, cook), building custom parsers, and parsing real-world formats. Use when processing user input, implementing DSLs, parsing structured data, or handling complex grammars.
 user-invocable: true
 disable-model-invocation: false
@@ -7,7 +7,7 @@ validated: safe
 checked-by: ~sarlev-sarsen
 ---
 
-# Parsing Skill
+# Hoon Parsing Skill
 
 Master parser combinators, building custom parsers, handling complex grammars, and parsing real-world formats in Hoon. Use when processing user input, implementing DSLs, or parsing structured data.
 

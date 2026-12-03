@@ -17,6 +17,8 @@ Reference skills tell you *what exists*: [fsharp-stdlib](../fsharp-stdlib/SKILL.
 - "Why is this slow?" → [references/performance-tricks.md](references/performance-tricks.md) and [fsharp-collections/references/performance.md](../fsharp-collections/references/performance.md)
 - "F# gave me a surprising answer" → [references/pitfalls.md](references/pitfalls.md)
 
+All measurements and `[Core N]` markers were verified on this repo's pin: **.NET 10.0.15 / FSharp.Core 10.1.0.0** (SDK 10.0.404 via `global.json`).
+
 ## The five habits that most improve F# code
 
 **1. Convert at the boundary, stay typed inside.** Every `null`, exception, untyped string, and `obj` becomes an `option`/`Result`/DU in the first function that touches it. Nothing past the boundary should have to defend itself.

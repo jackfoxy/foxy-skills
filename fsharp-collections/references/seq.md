@@ -4,7 +4,7 @@
 type 'T seq = System.Collections.Generic.IEnumerable<'T>
 ```
 
-`Seq` is not a data structure — it is a **recipe for producing elements on demand**. Every `list`, `array`, `Map`, `Set`, `string`, and .NET collection is already a `seq`, so `Seq` functions work on all of them. **122 public functions** on FSharp.Core 8 (verified by reflection).
+`Seq` is not a data structure — it is a **recipe for producing elements on demand**. Every `list`, `array`, `Map`, `Set`, `string`, and .NET collection is already a `seq`, so `Seq` functions work on all of them. **122 public functions** on FSharp.Core 10.1 (verified by reflection; unchanged from Core 8 — `Seq` did *not* gain `partitionWith`).
 
 ## Laziness is the whole story
 
@@ -56,7 +56,7 @@ Fix by materializing at the boundary (`List.ofSeq`/`Array.ofSeq`) or by `Seq.cac
 **Convert** `toList`, `toArray`
 **Random** `randomShuffle`(+`With`/`By`), `randomChoice`(+`With`/`By`), `randomChoices`(+`With`/`By`), `randomSample`(+`With`/`By`)
 
-**Deliberately absent** (verified): no `Seq.partition`, no `Seq.unzip`/`unzip3`, no `Seq.splitAt`, no `Seq.sortInPlace`, no `Seq.copy`. Partitioning and unzipping cannot be done lazily in one pass without buffering, so FSharp.Core makes you choose:
+**Deliberately absent** (verified): no `Seq.partition`, no `Seq.partitionWith` (even though `List`/`Array`/`Set` gained it in Core 10), no `Seq.unzip`/`unzip3`, no `Seq.splitAt`, no `Seq.sortInPlace`, no `Seq.copy`. Partitioning and unzipping cannot be done lazily in one pass without buffering, so FSharp.Core makes you choose:
 
 ```fsharp
 // Partition a seq: materialize, or filter twice
@@ -145,11 +145,13 @@ xs |> Array.map f |> Array.filter p |> Array.sum
 xs |> Seq.map f |> Seq.filter p |> Seq.sum
 ```
 
-Every element pays a virtual `MoveNext`/`Current` dispatch **per stage**, so `Seq` trades allocation for dispatch. Benchmarked on .NET 8 (see [performance.md](performance.md) for the full table), the crossover is governed by **stage count, not collection size**:
+Every element pays a virtual `MoveNext`/`Current` dispatch **per stage**, so `Seq` trades allocation for dispatch. Benchmarked on **.NET 10.0.15 / FSharp.Core 10.1** (see [performance.md](performance.md) for the full table), the crossover is governed by **stage count, not collection size**:
 
 - **1–2 stages** → eager `Array`/`List` is 3–8× faster at every size tested (10, 50, 1000).
-- **≥ 3 stages** → `Seq` wins, already at 50 elements (37.8 ms vs 73.1 ms), and allocates ~18× less at 1000 elements.
-- **Hot numeric kernel** → neither; an indexed `for` loop over an array beat both by ~10×.
+- **≥ 3 stages** → `Seq` wins, already at 50 elements (46.3 ms vs 81.1 ms), and allocates ~18× less at 1000 elements.
+- **Hot numeric kernel** → neither; an indexed `for` loop over an array beat both by ~9× (5.5 ms vs 48–50 ms on 2M elements).
+
+The same pattern held on .NET 8, which is why it is worth trusting.
 
 So the common advice "`Seq` only pays off on large collections" is wrong — one `Array.filter` in the middle of a pipeline allocates more than the dispatch costs. Always measure; `[Core 11]` inlines collection callbacks, which shifts the balance back toward eager.
 

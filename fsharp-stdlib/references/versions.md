@@ -1,19 +1,21 @@
 # FSharp.Core / F# version timeline
 
-Check the project's pin before using a gated API:
+**This repo targets .NET 10 / F# 10** — pinned by `global.json` (`sdk.version = 10.0.404`), giving **FSharp.Core 10.1.0.0** on runtime .NET 10.0.15. Every `[Core N]` marker in these skills was checked against that SDK, with FSharp.Core 8 as the comparison point (see the verified boundary at the end of this file).
+
+Check a project's pin before using a gated API:
 
 ```xml
-<PackageReference Update="FSharp.Core" Version="9.0.*" />
+<PackageReference Update="FSharp.Core" Version="10.1.*" />
 ```
 
-The compiler normally supplies `FSharp.Core` implicitly; an explicit `<PackageReference>` can pin you below the APIs below. `<LangVersion>` gates *language* features separately from library APIs.
+The compiler normally supplies `FSharp.Core` implicitly; an explicit `<PackageReference>` can pin you below the APIs listed here. `<LangVersion>` gates *language* features separately from library APIs.
 
 ## F# 11 / FSharp.Core 11 (.NET 11, 2026)
 
 **Library**
-- `Async.Await`, `Async.StartTaskImmediate`, `Async.RunSynchronouslyImmediate`, `Task.startAsyncImmediate` — cancellation-correct bridges that propagate the single underlying exception.
+- `Async.StartTaskImmediate`, `Task.startAsyncImmediate` — cancellation-correct bridges. (`Async.Await` and `Async.RunSynchronouslyImmediate` are documented here by Microsoft but are **already present on FSharp.Core 10.1** — verified.)
 - Bounded concurrency: `Task.parallelLimit`, `Task.parallelDoLimit`, `Task.sequential`, `Task.sequentialDo`, `Async.parallelLimit`, `Async.parallelDoLimit`, `Async.sequentialDo`.
-- Transformation helpers on `Async`/`Task`/`ValueTask`: `result`, `map`, `bind`, `ignore<'T>`, `catch` (→ `Result`), `catchWith`, `empty`, plus `Task.ofValueTask` / `ValueTask.ofTask`.
+- `ValueTask` module transformation helpers, plus `Task.ofValueTask` / `ValueTask.ofTask`. (The `Async` and `Task` versions of `result`/`map`/`bind`/`ignore`/`catch`/`catchWith`/`empty` are **already on 10.1** — verified; only the `ValueTask` ones are new, and they need Core's `netstandard2.1`/`net10.0` build.)
 - `print` / `printn` — write a value through `string` with no format layer (Native-AOT friendly).
 - `Array2D.create`/`init`/`rebase` on the zero-based allocation path; `map`/`mapi`/`copy` bounds-preserving.
 - Shared empty arrays reused across operations (don't rely on reference identity of empty results).
@@ -38,6 +40,7 @@ The compiler normally supplies `FSharp.Core` implicitly; an explicit `<PackageRe
 - Access modifiers on individual auto-property accessors: `member val Balance = 0m with public get, private set`.
 - `[<Struct>] ?x` optional parameters backed by `ValueOption`.
 - `and!` in `task { }` expressions (an FSharp.Core addition).
+- **Library (verified present on FSharp.Core 10.1, absent on 8):** `Async`/`Task` modules with `map`/`bind`/`result`/`catch`/`catchWith`/`ignore`/`empty`; `Async.Await`, `Async.RunSynchronouslyImmediate`, `Async.StartChildAsTask`; the four option↔voption conversions; `partitionWith` on `List`/`Array`/`Set`/`Array.Parallel`. Microsoft documents several of these under F# 11, but they ship in the 10.x band — see the verified boundary above.
 - Type annotations on `let!`/`use!`/`and!` without parentheses; `use! _ = …`.
 - Tail-call support in computation expressions via `ReturnFromFinal`/`YieldFromFinal`.
 - Warning FS3873 for bare `{ 1..10 }` sequence expressions — write `seq { 1..10 }`.
@@ -99,21 +102,43 @@ The compiler normally supplies `FSharp.Core` implicitly; an explicit `<PackageRe
 - F# 4.5: `Span<'T>`/`byref`-like types, `ValueOption`, `match!`.
 - F# 4.1: `Result<'T,'TError>`, struct records/DUs, `[<Struct>]` tuples, fixed bindings. *The F# 4.1 spec is still the base language specification.*
 
-## Verified gaps on FSharp.Core 8.0.0.0
+## Verified boundary: FSharp.Core 10.1.0.0 vs 8.0.0.0
 
-Measured by reflecting over the shipped assembly (.NET SDK 8.0.428), not inferred:
+Both assemblies were reflected over and probed by compilation — SDK **10.0.404** (FSharp.Core 10.1.0.0, .NET 10.0.15) and SDK **8.0.428** (FSharp.Core 8.0.0.0). This is the authoritative gating for this repo, which pins SDK 10 via `global.json`.
 
-- **No `ValueOptionModule`** — the `voption` type exists, but `ValueOption.map`/`bind`/`defaultValue`/`toOption`/… do **not**.
-- `OptionModule` has no `ofValueOption` / `toValueOption`.
-- `ResultModule` on 8 already has the full set: `Bind, Contains, Count, DefaultValue, DefaultWith, Exists, Fold, FoldBack, ForAll, IsError, IsOk, Iterate, Map, MapError, ToArray, ToList, ToOption, ToValueOption`.
+**Present on 10.1, absent on 8** — i.e. `[Core 10]`, *not* `[Core 11]` as the F# 11 release notes imply:
 
-Lesson: the online FSharp.Core docs show the **latest** surface. When a lookup matters, reflect over the actual assembly:
+| API | Note |
+|:--|:--|
+| `Async.map`, `bind`, `result`, `catch`, `catchWith`, `ignore`, `empty` | the `AsyncModule` type does not exist at all on Core 8 |
+| `Task.map`, `bind`, `result`, `catch`, `catchWith`, `ignore`, `empty` | same for `TaskModule` |
+| `Async.Await` | `Task<'T>`/`ValueTask<'T>` → `Async<'T>`, propagating the single underlying exception |
+| `Async.RunSynchronouslyImmediate` | |
+| `Async.StartChildAsTask` | |
+| `Option.toValueOption` / `Option.ofValueOption` | |
+| `ValueOption.toOption` / `ValueOption.ofOption` | |
+| `List.partitionWith`, `Array.partitionWith`, `Set.partitionWith`, `Array.Parallel.partitionWith` | `('T -> Choice<'U,'V>) -> …` — **not** in `Seq` or `Map` |
+
+**Still absent on 10.1** — genuinely `[Core 11]`, each confirmed by a failed compile:
+
+`Async.StartTaskImmediate` · `Task.startAsyncImmediate` · `Async.parallelLimit` / `parallelDoLimit` / `sequentialDo` · `Task.parallelLimit` / `parallelDoLimit` / `sequential` / `sequentialDo` · the whole `ValueTask` module · `Task.ofValueTask` / `ValueTask.ofTask` · `print` / `printn`
+
+**Correction to an earlier claim in this file:** a previous revision stated that FSharp.Core 8 had "no `ValueOption` module". That was wrong — it was derived from probing for a type named `ValueOptionModule`, whereas the module compiles to plain `Microsoft.FSharp.Core.ValueOption`. The module exists on **both** versions (26 static members on 8, 28 on 10.1). What Core 8 actually lacks is the four option↔voption **conversions** above, which is why `ValueOption.ofOption` fails to compile there.
+
+That mistake is the lesson: **probe by compiling, not only by guessing a type name.**
+
+```fsharp
+// Does it exist? Let the compiler answer.
+let _ = Async.result 1 |> Async.map ((+) 1)      // compiles on 10.1, not on 8
+```
+
+The online FSharp.Core docs show the **latest** surface. To enumerate what you actually have:
 
 ```fsharp
 let asm = typeof<int option>.Assembly
 printfn "%A" (asm.GetName().Version)
 asm.GetTypes()
-|> Array.filter (fun t -> t.FullName <> null && t.FullName.Contains "OptionModule")
+|> Array.filter (fun t -> t.FullName <> null && t.FullName.Contains "Option")
 |> Array.iter (fun t ->
     t.GetMethods() |> Array.map (fun m -> m.Name) |> Array.distinct |> Array.sort
     |> String.concat ", " |> printfn "%s: %s" t.FullName)

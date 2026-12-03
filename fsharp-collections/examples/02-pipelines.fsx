@@ -48,6 +48,15 @@ printfn "countBy rep        : %A" (sales |> List.countBy (fun s -> s.Rep))
 let cheap, pricey = sales |> List.partition (fun s -> s.Price < 20m)
 printfn "partition          : %d cheap / %d pricey" cheap.Length pricey.Length
 
+// partitionWith [Core 10]: splits AND transforms, a different type per side.
+// Verified present on FSharp.Core 10.1 for List/Array/Set (and Array.Parallel),
+// and ABSENT from Seq and Map.
+let names, totals =
+    sales |> List.partitionWith (fun s ->
+        if s.Price < 20m then Choice1Of2 s.Rep else Choice2Of2 (revenue s))
+printfn "partitionWith      : names=%A totals=%A" names totals
+printfn "  (partition cannot change the element type; partitionWith can)"
+
 printfn "\n--- sorting: single key, tuple key, custom comparer, stability ---"
 printfn "sortBy units       : %A" (sales |> List.sortBy (fun s -> s.Units) |> List.map (fun s -> s.Units))
 printfn "sortByDescending   : %A" (sales |> List.sortByDescending (fun s -> s.Units) |> List.map (fun s -> s.Units))

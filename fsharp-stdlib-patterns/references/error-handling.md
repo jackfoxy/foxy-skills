@@ -229,13 +229,13 @@ let fetchAll urls =
     }
 ```
 
-`[Core 11]` `Async.catch`/`Task.catch` turn an exception-throwing computation into `Async<Result<'T, exn>>` directly, which removes most hand-written `try/with` wrappers:
+`[Core 10]` `Async.catch`/`Task.catch` turn an exception-throwing computation into `Async<Result<'T, exn>>` directly, which removes most hand-written `try/with` wrappers (verified present on FSharp.Core 10.1):
 
 ```fsharp
 let safe = work |> Async.catch         // Async<Result<'T, exn>>
 ```
 
-Remember that pre-`[Core 11]` `Async.Catch` returns `Choice`, not `Result`.
+Remember that the capitalized `Async.Catch` returns `Choice`, not `Result` — and on FSharp.Core 8 the lowercase one does not exist at all.
 
 ## Validation at the type level
 

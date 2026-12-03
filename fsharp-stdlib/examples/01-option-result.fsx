@@ -157,22 +157,23 @@ printfn "defaultWith     = %d" (readInt "WORKERS" |> Result.defaultWith (fun _ -
 
 // ---------- ValueOption: same surface, struct representation ----------
 
-// NOTE (verified on FSharp.Core 8.0.0.0): there is NO ValueOption *module* and no
-// Option.ofValueOption/toValueOption on this pin — the `voption` TYPE exists, the
-// combinators came later. Hand-roll what you need, or gate on your FSharp.Core version.
+// VERIFIED on FSharp.Core 10.1: the ValueOption module is real (28 statics) and the
+// four option<->voption conversions exist. On FSharp.Core 8 the module exists too
+// (26 statics) but those four conversions do NOT -- that is the only gap.
+// Beware: the module compiles to `Microsoft.FSharp.Core.ValueOption`, NOT
+// `ValueOptionModule`, so reflecting for the latter wrongly suggests it is absent.
 printfn "\n--- ValueOption ---"
 
-module VOption =
-    let map f = function ValueSome v -> ValueSome (f v) | ValueNone -> ValueNone
-    let defaultValue d = function ValueSome v -> v | ValueNone -> d
-    let toOption = function ValueSome v -> Some v | ValueNone -> None
-    let ofOption = function Some v -> ValueSome v | None -> ValueNone
-
-let vo = ValueSome 41 |> VOption.map ((+) 1)
+let vo = ValueSome 41 |> ValueOption.map ((+) 1)
 printfn "voption         = %A" vo
-printfn "to option       = %A" (VOption.toOption vo)
-printfn "of option       = %A" (VOption.ofOption (Some 1))
-printfn "defaultValue    = %d" (ValueNone |> VOption.defaultValue -1)
+printfn "defaultValue    = %d" (ValueNone |> ValueOption.defaultValue -1)
+printfn "filter          = %A" (vo |> ValueOption.filter (fun x -> x > 100))
+printfn "bind            = %A" (vo |> ValueOption.bind (fun x -> ValueSome (x * 2)))
+// The [Core 10] conversions, both directions, on both modules:
+printfn "VO.toOption     = %A" (ValueOption.toOption vo)
+printfn "VO.ofOption     = %A" (ValueOption.ofOption (Some 1))
+printfn "Opt.toValueOpt  = %A" (Option.toValueOption (Some 1))
+printfn "Opt.ofValueOpt  = %A" (Option.ofValueOption vo)
 
 // ---------- Choice, from older APIs ----------
 

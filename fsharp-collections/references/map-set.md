@@ -2,7 +2,7 @@
 
 Both `Map` and `Set` are **immutable balanced binary trees**: O(log n) operations, structural sharing on update, **ordered** iteration, and structural equality. Both require `'Key`/`'T : comparison`.
 
-## `Map<'Key,'Value>` — 31 functions (verified)
+## `Map<'Key,'Value>` — 31 functions (verified on Core 10.1; unchanged from Core 8)
 
 | Function | Signature |
 |:--|:--|
@@ -29,7 +29,7 @@ Both `Map` and `Set` are **immutable balanced binary trees**: O(log n) operation
 | `remove` | `'K -> Map<'K,'V> -> Map<'K,'V>` (no-op if absent) |
 | `toArray` / `toList` / `toSeq` | `Map<'K,'V> -> ('K * 'V) …` — **key-ordered** |
 
-**Not present** (verified): no `Map.union`/`merge`, no `Map.choose`, no `Map.mapKeys`, no `Map.tryItem`, no `Map.sum`. Write them:
+**Not present** (verified on both 8 and 10.1): no `Map.union`/`merge`, no `Map.choose`, no `Map.mapKeys`, no `Map.tryItem`, no `Map.sum`, no `Map.partitionWith`. Write them:
 
 ```fsharp
 module Map =
@@ -84,7 +84,7 @@ for KeyValue (k, v) in m do ...        // KeyValue active pattern destructures
 
 Iteration, `toList`, `toSeq`, `keys`, `values`, `fold` all follow **ascending key order**. That is a real feature — deterministic output, range scans via `Map.filter`, and `minKeyValue`/`maxKeyValue` in O(log n). A `Dictionary` gives none of it.
 
-## `Set<'T>` — 32 functions (verified)
+## `Set<'T>` — 33 functions (verified on Core 10.1; 32 on Core 8 — `partitionWith` was added)
 
 | Group | Functions |
 |:--|:--|
@@ -93,10 +93,10 @@ Iteration, `toList`, `toSeq`, `keys`, `values`, `fold` all follow **ascending ke
 | Modify | `add`, `remove` |
 | Algebra | `union`, `unionMany`, `intersect`, `intersectMany`, `difference` |
 | Relations | `isSubset`, `isSuperset`, `isProperSubset`, `isProperSuperset` |
-| Query | `exists`, `forall`, `filter`, `partition`, `fold`, `foldBack`, `iter`, `map` |
+| Query | `exists`, `forall`, `filter`, `partition`, `partitionWith` `[Core 10]`, `fold`, `foldBack`, `iter`, `map` |
 | Convert | `toList`, `toArray`, `toSeq` |
 
-**Not present** (verified): no `Set.choose`, `Set.collect`, `Set.tryFind`, `Set.pick`, `Set.sum`, `Set.countBy`. Route through `Seq` when you need them:
+**Not present** (verified): no `Set.choose`, `Set.collect`, `Set.tryFind`, `Set.pick`, `Set.sum`, `Set.countBy`. `Set.partitionWith` *is* present from Core 10. Route through `Seq` when you need them:
 
 ```fsharp
 s |> Seq.choose f |> Set.ofSeq

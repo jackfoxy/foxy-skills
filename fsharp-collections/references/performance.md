@@ -68,15 +68,17 @@ for i in 0 .. xs.Length - 1 do
 
 ### Measured crossover: it is about STAGE COUNT, not size
 
-Benchmarked on .NET 8 (`int[]`, `map`/`filter`/`sum`, total element-visits held constant at 2M):
+Benchmarked on **.NET 10.0.15 / FSharp.Core 10.1** (`int[]`, `map`/`filter`/`sum`, total element-visits held constant at 2M):
 
 | Array size | 1 stage (`sum`) | 2 stages (`map |> sum`) | 3 stages (`map |> filter |> sum`) |
 |:--|:--|:--|:--|
-| 10 | Array **3.3 ms** / Seq 9.7 ms | Array **6.3 ms** / Seq 48.5 ms | Array 92.4 ms / Seq **74.6 ms** |
-| 50 | Array **2.0 ms** / Seq 6.6 ms | Array **4.4 ms** / Seq 36.5 ms | Array 73.1 ms / Seq **37.8 ms** |
-| 1000 | Array **1.8 ms** / Seq 5.8 ms | Array **5.8 ms** / Seq 30.7 ms | Array 61.2 ms / Seq **32.9 ms** |
+| 10 | Array **2.9 ms** / Seq 7.9 ms | Array **7.9 ms** / Seq 60.7 ms | Array 95.2 ms / Seq **83.5 ms** |
+| 50 | Array **2.1 ms** / Seq 5.1 ms | Array **5.1 ms** / Seq 29.8 ms | Array 81.1 ms / Seq **46.3 ms** |
+| 1000 | Array **2.4 ms** / Seq 6.4 ms | Array **7.5 ms** / Seq 28.0 ms | Array 73.2 ms / Seq **43.8 ms** |
 
-The pattern is the same at every size tested: **eager wins at 1–2 stages, `Seq` wins from 3 stages on.** The popular "`Seq` only pays off on big collections" rule is wrong — at 50 elements with three stages `Seq` was already ~2× faster, because `Array.filter`'s intermediate allocation costs more than three layers of `MoveNext` dispatch. Size mainly changes the *allocation* gap: at 1000 elements the 3-stage pipeline allocated 10.8 MB eagerly vs 0.6 MB lazily (~18×).
+The pattern is the same at every size tested, and identical to what .NET 8 showed: **eager wins at 1–2 stages, `Seq` wins from 3 stages on.** The popular "`Seq` only pays off on big collections" rule is wrong — at 50 elements with three stages `Seq` was already ~1.8× faster, because `Array.filter`'s intermediate allocation costs more than three layers of `MoveNext` dispatch. Size mainly changes the *allocation* gap: at 1000 elements the 3-stage pipeline allocated 10.8 MB eagerly vs 0.6 MB lazily (~18×).
+
+That the conclusion is stable across two runtime majors is the reason to trust it; the absolute milliseconds are not portable.
 
 | Situation | Best choice |
 |:--|:--|

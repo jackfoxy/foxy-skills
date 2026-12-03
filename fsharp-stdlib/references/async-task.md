@@ -22,12 +22,13 @@ Consequences:
 | Function | Notes |
 |:--|:--|
 | `Async.RunSynchronously (comp, ?timeout, ?cancellationToken)` | blocks on a foreground thread; forbidden on UI/request threads |
-| `Async.RunSynchronouslyImmediate (comp, ?cancellationToken)` `[Core 11]` | starts on the *calling* thread, blocks; no timeout parameter |
+| `Async.RunSynchronouslyImmediate (comp, ?cancellationToken)` `[Core 10]` | starts on the *calling* thread, blocks; no timeout parameter |
 | `Async.Start (comp, ?cancellationToken)` | fire-and-forget on the thread pool; **no way to observe failure** — see the pitfall below |
 | `Async.StartImmediate` | starts on the current thread until first suspension |
 | `Async.StartAsTask (comp, ?taskCreationOptions, ?cancellationToken)` | → `Task<'T>` |
 | `Async.StartImmediateAsTask` | → `Task<'T>`, current-thread start |
 | `Async.StartChild (comp, ?millisecondsTimeout)` | → `Async<Async<'T>>`; shares the parent's cancellation |
+| `Async.StartChildAsTask (comp, ?taskCreationOptions)` `[Core 10]` | → `Async<Task<'T>>` |
 | `Async.StartWithContinuations (comp, onSuccess, onError, onCancel, ?ct)` | manual continuations |
 
 **Combining**
@@ -48,8 +49,8 @@ Consequences:
 | Function | Notes |
 |:--|:--|
 | `Async.AwaitTask` | `Task<'T> -> Async<'T>`; wraps failures in `AggregateException` |
-| `Async.Await` `[Core 11]` | `Task<'T>`/`Task`/`ValueTask<'T>`/`ValueTask`/task-like → `Async<_>`; propagates the **single underlying** exception |
-| `Async.StartTaskImmediate` `[Core 11]` | `(CancellationToken -> Task<'T>) -> Async<'T>` — passes the workflow's own token into the factory |
+| `Async.Await` `[Core 10]` | `Task<'T>`/`Task`/`ValueTask<'T>`/`ValueTask`/task-like → `Async<_>`; propagates the **single underlying** exception |
+| `Async.StartTaskImmediate` `[Core 11]` | `(CancellationToken -> Task<'T>) -> Async<'T>` — passes the workflow's own token into the factory; **absent on 10.1** |
 | `Async.AwaitWaitHandle` / `AwaitIAsyncResult` / `AwaitEvent` | legacy interop |
 | `Async.FromContinuations` | wrap a callback API |
 | `Async.AsBeginEnd` | expose to APM consumers |
@@ -63,26 +64,29 @@ Consequences:
 | `Async.OnCancel (interruption)` | register a compensation inside a workflow |
 | `Async.TryCancelled (comp, handler)` | run `handler` if cancelled |
 | `Async.Catch` | `Async<'T> -> Async<Choice<'T, exn>>` — note **`Choice`** |
-| `Async.catch` `[Core 11]` | `Async<'T> -> Async<Result<'T, exn>>` — prefer this |
-| `Async.catchWith` `[Core 11]` | `(exn -> 'T) -> Async<'T> -> Async<'T>` — replacement value, non-cancellation faults only |
+| `Async.catch` `[Core 10]` | `Async<'T> -> Async<Result<'T, exn>>` — prefer this |
+| `Async.catchWith` `[Core 10]` | `(exn -> 'T) -> Async<'T> -> Async<'T>` — replacement value, non-cancellation faults only |
 
 **Thread control:** `Async.SwitchToNewThread`, `Async.SwitchToThreadPool`, `Async.SwitchToContext` (back to a UI `SynchronizationContext`).
 
-## `Async`/`Task`/`ValueTask` transformation helpers `[Core 11]`
+## `Async`/`Task`/`ValueTask` transformation helpers
 
 For short transformations where a full computation expression is noise. `M<'T>` stands for the respective type.
 
-| Functions | Shape |
-|:--|:--|
-| `Async.result`, `Task.result`, `ValueTask.result` | `'T -> M<'T>` |
-| `Async.map`, `Task.map`, `ValueTask.map` | `('T -> 'U) -> M<'T> -> M<'U>` |
-| `Async.bind`, `Task.bind`, `ValueTask.bind` | `('T -> M<'U>) -> M<'T> -> M<'U>` |
-| `Async.ignore<'T>`, `Task.ignore<'T>`, `ValueTask.ignore<'T>` | `M<'T> -> M<unit>` — **explicit type argument required** |
-| `Async.catch`, `Task.catch`, `ValueTask.catch` | `M<'T> -> M<Result<'T, exn>>` |
-| `Async.catchWith`, `Task.catchWith`, `ValueTask.catchWith` | `(exn -> 'T) -> M<'T> -> M<'T>` |
-| `Async.empty`, `Task.empty`, `ValueTask.empty` | `M<unit>` |
-| `Task.ofValueTask` | `ValueTask<'T> -> Task<'T>` |
-| `ValueTask.ofTask` | `Task<'T> -> ValueTask<'T>` |
+| Functions | Shape | Gate |
+|:--|:--|:--|
+| `Async.result`, `Task.result` | `'T -> M<'T>` | `[Core 10]` |
+| `Async.map`, `Task.map` | `('T -> 'U) -> M<'T> -> M<'U>` | `[Core 10]` |
+| `Async.bind`, `Task.bind` | `('T -> M<'U>) -> M<'T> -> M<'U>` | `[Core 10]` |
+| `Async.ignore<'T>`, `Task.ignore<'T>` | `M<'T> -> M<unit>` — **explicit type argument required** | `[Core 10]` |
+| `Async.catch`, `Task.catch` | `M<'T> -> M<Result<'T, exn>>` | `[Core 10]` |
+| `Async.catchWith`, `Task.catchWith` | `(exn -> 'T) -> M<'T> -> M<'T>` | `[Core 10]` |
+| `Async.empty`, `Task.empty` | `M<unit>` | `[Core 10]` |
+| the same seven on `ValueTask` | — | `[Core 11]`, needs Core's `netstandard2.1`/`net10.0` build |
+| `Task.ofValueTask` | `ValueTask<'T> -> Task<'T>` | `[Core 11]` |
+| `ValueTask.ofTask` | `Task<'T> -> ValueTask<'T>` | `[Core 11]` |
+
+**Verified:** on FSharp.Core 10.1 the `Async` and `Task` modules each expose exactly seven statics — `Bind, Catch, CatchWith, Ignore, Map, Result, get_Empty` — and `ValueTaskModule` does not exist. Microsoft's release notes group all of these under F# 11; the `Async`/`Task` halves in fact ship in the 10.x band.
 
 ```fsharp
 open System.IO
@@ -210,7 +214,7 @@ Properties: single-threaded message processing, unbounded mailbox (back-pressure
 - **`Async.Start` leaves failures unobservable — and on .NET Core that kills the process.** The exception is raised on a thread-pool thread with no handler, which is an *unhandled* exception. (Verified on .NET 8 / FSharp.Core 8: a failing `Async.Start` terminates the process; the old "exceptions are silently swallowed" folklore describes .NET Framework behaviour.) Use `Async.StartWithContinuations`, or `Async.StartAsTask` + `Async.Catch` and actually observe the task.
 - **`Async.RunSynchronously` on a UI or request thread deadlocks** or starves the pool. It belongs in `main` and tests only.
 - **A built `async` that is never started silently does nothing** — a `let _ = async { … }` is a no-op bug, unlike `task`.
-- **`Async.AwaitTask` wraps exceptions** in `AggregateException`; your `with :? FileNotFoundException` handler won't fire. Use `Async.Await` `[Core 11]`, or match on `.InnerException`.
+- **`Async.AwaitTask` wraps exceptions** in `AggregateException`; your `with :? FileNotFoundException` handler won't fire. Use `Async.Await` `[Core 10]`, or match on `.InnerException`.
 - **`Async.Parallel` over thousands of I/O workflows** exhausts connections — always bound with `maxDegreeOfParallelism`/`parallelLimit`.
 - **`Task.parallelLimit` needs factories, not tasks.** `Seq.map (fun p -> File.ReadAllTextAsync p)` has already started everything; the factory must take the token: `fun p -> fun token -> File.ReadAllTextAsync(p, token)`.
 - **`ValueTask` is single-consumption.** Never await it twice or pipe it through two transformations; `Task.ofValueTask` once, then reuse.

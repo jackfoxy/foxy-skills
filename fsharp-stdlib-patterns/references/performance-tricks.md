@@ -4,9 +4,9 @@ Complexity tables and measured pipeline benchmarks live in [fsharp-collections/r
 
 ## Order of operations
 
-1. **Measure.** `#time "on"` in FSI for orders of magnitude; BenchmarkDotNet with `[<MemoryDiagnoser>]` for anything you will act on.
-2. **Fix the algorithm.** An O(n²) `@`-append or `List.item` loop dwarfs every micro-optimization. (Measured: 4.8 s → 2.4 ms by changing prepend-then-reverse.)
-3. **Fix the data structure.** `Map` → `Dictionary` on a hot lookup path was 191 ms → 9.8 ms for 200 k operations.
+1. **Measure.** `#time "on"` in FSI for orders of magnitude; BenchmarkDotNet with `[<MemoryDiagnoser>]` for anything you will act on. All numbers below are **.NET 10.0.15 / FSharp.Core 10.1**.
+2. **Fix the algorithm.** An O(n²) `@`-append or `List.item` loop dwarfs every micro-optimization. (Measured: 3119 ms → 3.4 ms by switching to prepend-then-reverse.)
+3. **Fix the data structure.** `Map` → `Dictionary` on a hot lookup path was 238 ms / 178 MB → 11 ms / 12 MB for 200 k operations.
 4. **Fix the allocation.** Fuse stages, use `[<Struct>]`/`voption`, pre-size collections.
 5. **Then** inline, loop, or parallelize.
 
@@ -48,7 +48,7 @@ let mutable found = ValueNone
 let points : Point[] = Array.zeroCreate 1_000_000   // flat, contiguous
 ```
 
-Measured: a struct record array of 1M elements halved both time (20.3 → 13.1 ms) and allocation (39 MB → 15 MB) versus a reference record.
+Measured: a struct record array of 1M elements roughly halved both time (24.7 → 13.7 ms) and allocation (39 MB → 15 MB) versus a reference record.
 
 Rules: keep structs small (≤ ~16–24 bytes); they are copied on every pass. Use `inref`/`byref` for larger ones. Don't make a struct of something you pattern-match heavily across module boundaries — the copies add up.
 
@@ -115,7 +115,7 @@ An unbounded memo cache is a memory leak in a long-lived process. Use `MemoryCac
 // Repeated membership: build the set once
 let allowed = Set.ofList allowedList                  // or HashSet for speed
 xs |> List.filter allowed.Contains
-// Measured: 34.5 ms (List.contains per item) → 2.2 ms (HashSet built once)
+// Measured on .NET 10: 32.4 ms (List.contains per item) -> 9.3 ms (Set) -> 2.8 ms (HashSet)
 
 // Decorate-sort-undecorate when the sort key is expensive
 rows |> List.map (fun r -> expensiveKey r, r) |> List.sortBy fst |> List.map snd
@@ -140,8 +140,11 @@ let sb = StringBuilder(estimatedCapacity)
 for x in xs do sb.Append(x).Append(',') |> ignore
 sb.ToString()
 
-// Avoid sprintf "%A" in logs — reflection-based and ~560x slower.
-// Measured, 20k calls on .NET 8: "%A" 3368 ms | "%d %s" 6.0 ms | interpolation 14.2 ms
+// Avoid sprintf "%A" in logs — reflection-based and ~220x slower than %d/%s.
+// Measured, 20k calls on .NET 10:
+//   "%A"          2927 ms / 486 MB
+//   "%d %s"         13.4 ms / 4.5 MB
+//   interpolation    6.5 ms / 1.1 MB   <- cheapest on .NET 10
 printfn "%A" bigRecord            // slow
 printfn "%s" (describe bigRecord) // fast
 printn (describe bigRecord)       // [Core 11], no format layer
@@ -153,7 +156,7 @@ let parseCsvFirstField (line: string) =
     if i < 0 then span else span.Slice(0, i)
 ```
 
-`sprintf` walks its format at runtime; interpolation often compiles to `String.Concat`. In hot paths prefer interpolation or explicit concatenation.
+`sprintf` walks its format at runtime; interpolation often compiles to `String.Concat`. In hot paths prefer interpolation or explicit concatenation — on .NET 10 interpolation measured ~2× faster than even `sprintf "%d %s"`.
 
 ## Parallelism
 
@@ -163,8 +166,8 @@ let result = Array.Parallel.map expensive xs
 
 // IO-bound: bound the concurrency, never Array.Parallel
 let! results = Async.Parallel(urls |> Seq.map fetch, maxDegreeOfParallelism = 8)
-let! results = urls |> Seq.map fetch |> Async.parallelLimit 8          // [Core 11]
-let! results = factories |> Task.parallelLimit 8 ct                    // [Core 11]
+let! results = urls |> Seq.map fetch |> Async.parallelLimit 8          // [Core 11] only
+let! results = factories |> Task.parallelLimit 8 ct                    // [Core 11] only
 
 // Partition work manually for large reductions
 let parallelSum (xs: float[]) =

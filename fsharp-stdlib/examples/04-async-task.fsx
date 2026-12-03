@@ -1,9 +1,12 @@
 // Async vs Task: cold/hot, cancellation, bounded concurrency, agents.
 //   dotnet fsi 04-async-task.fsx
 //
-// Everything here runs on FSharp.Core 8. FSharp.Core 11 additions
-// (Async.Await, Task.parallelLimit, Async.catch, Task.map, …) are shown
-// in comments where they would replace the hand-rolled version.
+// Runs on FSharp.Core 10.1 (this repo's pin) and also on FSharp.Core 8, where noted.
+// VERIFIED gating: Async.map/bind/result/catch/catchWith/ignore/empty, the same on
+// Task, plus Async.Await and Async.RunSynchronouslyImmediate, are [Core 10] -- they
+// do NOT exist on Core 8 even though Microsoft documents them under F# 11.
+// Still [Core 11] and absent here: Async/Task.parallelLimit, Async.StartTaskImmediate,
+// Task.startAsyncImmediate, the ValueTask module, print/printn.
 
 // FS3511: a `task { }` whose body calls our kprintf-based `log` cannot be compiled to
 // a static state machine and falls back to a slower dynamic one. Fine for a demo;
@@ -60,7 +63,8 @@ let bounded =
     Async.Parallel([ 1..8 ] |> List.map fetch, maxDegreeOfParallelism = 2)
     |> Async.RunSynchronously
 log "Async.Parallel (limit 2) -> %A" bounded
-// [Core 11]: [1..8] |> List.map fetch |> Async.parallelLimit 2
+// [Core 11] only (absent on 10.1 -- verified):
+//   [1..8] |> List.map fetch |> Async.parallelLimit 2
 
 // Task fan-out needs FACTORIES, not started tasks.
 let fetchTask (id: int) (ct: CancellationToken) =
@@ -89,7 +93,8 @@ let taskResults =
     parallelLimit 2 CancellationToken.None ([ 1..8 ] |> List.map fetchTask)
     |> fun t -> t.Result
 log "semaphore-bounded tasks  -> %A" taskResults
-// [Core 11]: [1..8] |> List.map fetchTask |> Task.parallelLimit 2 ct
+// [Core 11] only (absent on 10.1 -- verified):
+//   [1..8] |> List.map fetchTask |> Task.parallelLimit 2 ct
 
 // ---------- cancellation ----------
 
@@ -141,7 +146,7 @@ printfn "\n--- error handling ---"
 // in its result, and the value restriction rejects a generic non-function value.
 let failing : Async<int> = async { return failwith "boom" }
 
-// Async.Catch returns Choice (capital C). [Core 11] Async.catch returns Result.
+// Async.Catch returns Choice (capital C). [Core 10] Async.catch returns Result.
 match Async.RunSynchronously(Async.Catch failing) with
 | Choice1Of2 v -> log "ok %A" v
 | Choice2Of2 ex -> log "Async.Catch -> %s" ex.Message
@@ -164,12 +169,12 @@ let awaited =
     }
     |> Async.RunSynchronously
 log "AwaitTask -> %A" awaited
-// [Core 11] Async.Await propagates the single underlying exception instead,
-// so `with :? FileNotFoundException` fires as written.
+// [Core 10] Async.Await propagates the single underlying exception instead,
+// so `with :? FileNotFoundException` fires as written -- demonstrated below.
 
 // Async.Start gives you NO WAY TO OBSERVE a failure: the exception is raised on a
-// thread-pool thread with no handler. VERIFIED on .NET 8: that is an *unhandled*
-// exception and it TERMINATES THE PROCESS — it is not "silently swallowed".
+// thread-pool thread with no handler. VERIFIED on .NET 8 and .NET 10: that is an
+// *unhandled* exception and it TERMINATES THE PROCESS — not "silently swallowed".
 // Uncomment to watch this script die:
 //   Async.Start(async { failwith "nobody is listening" })
 //   Thread.Sleep 50
@@ -188,14 +193,34 @@ log "StartAsTask + Catch -> %A" (observed.Result |> ofChoice)
 
 // ---------- transformation without a CE ----------
 
-printfn "\n--- map/bind helpers ---"
-// [Core 11] ships Async.map/bind/result/catch. Pre-11, two lines each:
-module Async =
-    let map f computation = async { let! v = computation in return f v }
-    let bind f computation = async { let! v = computation in return! f v }
-    let result v = async { return v }
+printfn "\n--- [Core 10] Async/Task transformation helpers (no CE needed) ---"
+// These are REAL on FSharp.Core 10.1 -- seven statics each on the Async and Task
+// modules: Bind, Catch, CatchWith, Ignore, Map, Result, get_Empty.
+log "Async.result |> Async.map   -> %d" (Async.result 20 |> Async.map ((*) 2) |> Async.RunSynchronously)
+log "Async.bind                  -> %d" (Async.result 20 |> Async.bind (fun x -> Async.result (x + 1)) |> Async.RunSynchronously)
+log "Async.catch (ok)            -> %A" (Async.result 1 |> Async.catch |> Async.RunSynchronously)
+log "Async.catch (fail) -> Result -> %A"
+    (failing |> Async.catch |> Async.RunSynchronously |> Result.mapError (fun e -> e.Message))
+log "Async.catchWith (fallback)  -> %d" (failing |> Async.catchWith (fun _ -> -1) |> Async.RunSynchronously)
+log "Task.map |> Task.catch      -> %A" ((Task.result 21 |> Task.map ((*) 2) |> Task.catch).Result)
+log "Async.RunSynchronouslyImmediate -> %d" (Async.RunSynchronouslyImmediate (Async.result 5))
 
-log "Async.map -> %d" (Async.result 20 |> Async.map ((*) 2) |> Async.RunSynchronously)
+// Async.catch returns Result; the capitalized Async.Catch returns Choice. Same data,
+// different shape -- the lowercase one is what you want in new code.
+
+printfn "\n--- [Core 10] Async.Await does NOT wrap in AggregateException ---"
+let awaitedDirect =
+    async {
+        try
+            let! v = Async.Await (faultedTask ())      // vs Async.AwaitTask above
+            return Ok v
+        with
+        | :? IO.FileNotFoundException -> return Error "caught FileNotFoundException DIRECTLY"
+        | ex -> return Error (sprintf "caught as %s" (ex.GetType().Name))
+    }
+    |> Async.RunSynchronously
+log "Async.Await -> %A" awaitedDirect
+log "(compare with the Async.AwaitTask line above, which yields AggregateException)"
 
 // ---------- MailboxProcessor ----------
 

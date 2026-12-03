@@ -5,7 +5,7 @@ let xs = [| 1; 2; 3 |]
 let ys : int[] = Array.zeroCreate 100
 ```
 
-O(1) indexing, cache-friendly, the .NET interop currency, and **mutable** — the only FSharp.Core collection where in-place algorithms are idiomatic. **134 public functions** on FSharp.Core 8 (verified by reflection) — the largest module.
+O(1) indexing, cache-friendly, the .NET interop currency, and **mutable** — the only FSharp.Core collection where in-place algorithms are idiomatic. **135 public functions** on FSharp.Core 10.1 (verified by reflection; 134 on Core 8 — `partitionWith` was added) — the largest module.
 
 ## Full surface
 
@@ -15,7 +15,7 @@ O(1) indexing, cache-friendly, the .NET interop currency, and **mutable** — th
 **Transform** `map`, `mapi`, `map2`, `mapi2`, `map3`, `mapFold`, `mapFoldBack`, `collect`, `choose`, `filter`, `where`, `rev`, `permute`, `transpose`, `sub`, `getSubArray`
 **Aggregate** `fold`, `fold2`, `foldBack`, `foldBack2`, `reduce`, `reduceBack`, `scan`, `scanBack`, `sum`, `sumBy`, `average`, `averageBy`, `max`, `maxBy`, `min`, `minBy`, `countBy`
 **Search** `exists`, `exists2`, `forall`, `forall2`, `contains`, `find`, `findBack`, `tryFind`, `tryFindBack`, `findIndex`, `findIndexBack`, `tryFindIndex`, `tryFindIndexBack`, `pick`, `tryPick`
-**Structure** `append`, `concat`, `partition`, `groupBy`, `splitAt`, `splitInto`, `chunkBySize`, `windowed`, `pairwise`, `insertAt`, `insertManyAt`, `removeAt`, `removeManyAt`, `updateAt`
+**Structure** `append`, `concat`, `partition`, `partitionWith` `[Core 10]`, `groupBy`, `splitAt`, `splitInto`, `chunkBySize`, `windowed`, `pairwise`, `insertAt`, `insertManyAt`, `removeAt`, `removeManyAt`, `updateAt`
 **Order** `sort`, `sortBy`, `sortWith`, `sortDescending`, `sortByDescending`, `compareWith`
 **Dedupe** `distinct`, `distinctBy`, `except`
 **Pair** `zip`, `zip3`, `unzip`, `unzip3`, `allPairs`
@@ -91,7 +91,7 @@ let result =
 
 ## `Array.Parallel`
 
-38 functions (verified): `init`, `map`, `mapi`, `iter`, `iteri`, `choose`, `collect`, `filter`, `partition`, `groupBy`, `exists`, `forall`, `tryFind`, `tryFindIndex`, `tryPick`, `reduce`, `reduceBy`, `sum`, `sumBy`, `average`, `averageBy`, `max`, `maxBy`, `min`, `minBy`, `sort`, `sortBy`, `sortDescending`, `sortByDescending`, `sortWith`, `sortInPlace`, `sortInPlaceBy`, `sortInPlaceWith`, `zip`.
+39 functions (verified on Core 10.1; 38 on Core 8): `init`, `map`, `mapi`, `iter`, `iteri`, `choose`, `collect`, `filter`, `partition`, `partitionWith` `[Core 10]`, `groupBy`, `exists`, `forall`, `tryFind`, `tryFindIndex`, `tryPick`, `reduce`, `reduceBy`, `sum`, `sumBy`, `average`, `averageBy`, `max`, `maxBy`, `min`, `minBy`, `sort`, `sortBy`, `sortDescending`, `sortByDescending`, `sortWith`, `sortInPlace`, `sortInPlaceBy`, `sortInPlaceWith`, `zip`.
 
 ```fsharp
 let heavy = Array.Parallel.map expensiveTransform xs

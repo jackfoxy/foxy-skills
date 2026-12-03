@@ -107,17 +107,15 @@ Under F# 9+ nullable reference types (`<Nullable>enable</Nullable>`), annotate i
 [<Struct>] type 'T voption = ValueNone | ValueSome of 'T
 ```
 
-**Version warning (verified):** on **FSharp.Core 8.0.0.0 there is no `ValueOption` module at all**, and `Option.ofValueOption` / `Option.toValueOption` do not exist either — only the `voption` *type* with `ValueSome`/`ValueNone`, `.IsSome`, `.Value`. The combinators are a later addition. On an older pin, hand-roll them:
+**Version note (verified by compilation on both SDKs):** the `ValueOption` *module* exists on FSharp.Core **8 and 10.1** alike — it compiles to `Microsoft.FSharp.Core.ValueOption` (26 static members on 8, 28 on 10.1). What **Core 8 lacks is the four option↔voption conversions**: `ValueOption.ofOption`, `ValueOption.toOption`, `Option.ofValueOption`, `Option.toValueOption`. All four are present on **10.1**. On an older pin, hand-roll just those:
 
 ```fsharp
 module VOption =
-    let map f = function ValueSome v -> ValueSome (f v) | ValueNone -> ValueNone
-    let defaultValue d = function ValueSome v -> v | ValueNone -> d
     let toOption = function ValueSome v -> Some v | ValueNone -> None
     let ofOption = function Some v -> ValueSome v | None -> ValueNone
 ```
 
-On a current `FSharp.Core` the module mirrors `Option` (`ValueOption.map`, `.bind`, `.defaultValue`, …) plus `ofOption`/`toOption`, and `Option` gains `ofValueOption`/`toValueOption`. Use `voption` when:
+The module otherwise mirrors `Option` (`ValueOption.map`, `.bind`, `.defaultValue`, `.filter`, `.flatten`, `.fold`, `.orElse`, `.toArray`, …) on both versions. Use `voption` when:
 
 - the option is created in a tight loop and would dominate allocation,
 - it lives inside a `[<Struct>]` type or a hot struct DU,
@@ -222,9 +220,9 @@ let ofChoice = function Choice1Of2 v -> Ok v | Choice2Of2 e -> Error e
 | `Nullable` | `Option.ofNullable` | `ValueOption.ofNullable` | — | — | — | — |
 | `obj`/`null` | `Option.ofObj` | `ValueOption.ofObj` | — | — | — | — |
 
-† Absent on FSharp.Core 8 — see the version warning above.
+† The four option↔voption conversions are absent on FSharp.Core 8; present on 10.1. Everything else listed is on both.
 
-`Result.toOption` **discards the error** — only use it where the reason genuinely does not matter. (`Result.toOption`, `toValueOption`, `defaultValue`, `defaultWith`, `isOk`, `isError`, `contains`, `count`, `exists`, `forall`, `fold`, `foldBack`, `iter`, `toArray`, `toList` are all present on FSharp.Core 8 — verified.)
+`Result.toOption` **discards the error** — only use it where the reason genuinely does not matter. (The whole `Result` module above is present on FSharp.Core 8 and unchanged on 10.1 — 18 static members, verified.)
 
 ## Pitfalls
 
